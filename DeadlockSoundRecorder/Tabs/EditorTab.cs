@@ -54,6 +54,7 @@ namespace DeadlockSoundRecorder.Tabs
             filesTreeView.BackColor = AppColors.BackgroundCard;
             filesTreeView.ScrollBarTrackColor = AppColors.BackgroundCard;
             filesTreeView.TreeBackColor = AppColors.BackgroundCard;
+            filesTreeViewInfoLabel.BackColor = AppColors.BackgroundCard;
 
             filesTreeView.AfterSelect += filesTreeView_AfterSelect;
             packSelect.SelectedValueChanged += PackSelect_SelectedValueChanged;
@@ -89,6 +90,33 @@ namespace DeadlockSoundRecorder.Tabs
 
             existingAudioEffectsFileConfig.TrimStart = customAudioPlayer.TrimStart;
             existingAudioEffectsFileConfig.TrimEnd = customAudioPlayer.TrimEnd;
+
+            SoundpackFile soundpackFile = currentSoundpack.Files.FirstOrDefault(spf =>
+                    string.Equals(spf.FilePath, filesTreeView.SelectedNode.FullPath, StringComparison.OrdinalIgnoreCase));
+
+            if(soundpackFile.IsLooped)
+            {
+                float duration = audioRecordingService.GetAudioDuration(
+                        Path.Combine(currentSoundpack.FolderPath, soundpackFile.FilePath + ".wav"));
+
+                if (existingAudioEffectsFileConfig != null)
+                {
+                    TimeSpan trimStart = existingAudioEffectsFileConfig.TrimStart != null ? existingAudioEffectsFileConfig.TrimStart : TimeSpan.Zero;
+                    TimeSpan trimEnd = existingAudioEffectsFileConfig.TrimEnd != null ? existingAudioEffectsFileConfig.TrimEnd : TimeSpan.Zero;
+
+                    if (trimEnd == TimeSpan.Zero)
+                        trimEnd = TimeSpan.FromSeconds(duration);
+
+                    duration = (float)Math.Max(0, (trimEnd - trimStart).TotalSeconds);
+                }
+
+                soundpackService.UpdateLoopedState(
+                    currentSoundpack,
+                    soundpackFile,
+                    packSelect.SelectedValue.ToString(),
+                    soundpackFile.IsLooped,
+                    duration);
+            }
 
             AudioEffectService.Instance.Save();
         }
@@ -919,9 +947,28 @@ namespace DeadlockSoundRecorder.Tabs
                 {
                     soundpackFile.IsLooped = isLoopedSwitch.Checked;
 
-                    float duration = audioRecordingService.GetAudioDuration(Path.Combine(currentSoundpack.FolderPath, soundpackFile.FilePath + ".wav"));
+                    float duration = audioRecordingService.GetAudioDuration(
+                        Path.Combine(currentSoundpack.FolderPath, soundpackFile.FilePath + ".wav"));
 
-                    soundpackService.UpdateLoopedState(currentSoundpack, soundpackFile, packSelect.SelectedValue.ToString(), isLoopedSwitch.Checked, duration);
+                    AudioEffectsFileConfig fileConfig = AudioEffectService.Instance.GetCurrentFileConfig();
+
+                    if (fileConfig != null)
+                    {
+                        TimeSpan trimStart = fileConfig.TrimStart != null ? fileConfig.TrimStart : TimeSpan.Zero;
+                        TimeSpan trimEnd = fileConfig.TrimEnd != null ? fileConfig.TrimEnd : TimeSpan.Zero;
+
+                        if (trimEnd == TimeSpan.Zero)
+                            trimEnd = TimeSpan.FromSeconds(duration);
+
+                        duration = (float)Math.Max(0, (trimEnd - trimStart).TotalSeconds);
+                    }
+
+                    soundpackService.UpdateLoopedState(
+                        currentSoundpack,
+                        soundpackFile,
+                        packSelect.SelectedValue.ToString(),
+                        isLoopedSwitch.Checked,
+                        duration);
                 }
             }
         }

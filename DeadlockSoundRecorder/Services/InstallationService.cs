@@ -93,7 +93,7 @@ namespace DeadlockSoundRecorder.Services
                 // Retrieve files recursively.
                 string[] filePaths = Directory.GetFiles(
                     packPath,
-                    "*.wav",
+                    "*",
                     SearchOption.AllDirectories
                 );
 
@@ -115,6 +115,25 @@ namespace DeadlockSoundRecorder.Services
                         Path.GetDirectoryName(outputFilePath)
                     );
 
+                    // Skip effects.json.
+                    if (Path.GetFileName(filePath).Equals(
+                        "effects.json",
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string extension = Path.GetExtension(filePath);
+
+                    // Copy unsupported files unchanged.
+                    if (!new[] { ".wav", ".mp3", ".aiff", ".aif" }
+                        .Contains(extension, StringComparer.OrdinalIgnoreCase))
+                    {
+                        File.Copy(filePath, outputFilePath, true);
+                        continue;
+                    }
+
+
                     await Task.Run(() =>
                     {
                         using (var reader = new AudioFileReader(filePath))
@@ -130,7 +149,6 @@ namespace DeadlockSoundRecorder.Services
                                     PathHelper.GetRelativePath(packPath, filePath)
                                 );
 
-                            // Apply trimming if configured.
                             // Apply trimming if configured.
                             ISampleProvider sampleProvider = reader;
 
