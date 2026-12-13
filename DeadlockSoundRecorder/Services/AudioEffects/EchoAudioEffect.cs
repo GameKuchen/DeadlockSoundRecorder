@@ -147,7 +147,7 @@ namespace DeadlockSoundRecorder.Services.AudioEffects
             }
         }
 
-        public void Reset()
+        public override void Reset()
         {
             Array.Clear(buffer, 0, buffer.Length);
             position = 0;

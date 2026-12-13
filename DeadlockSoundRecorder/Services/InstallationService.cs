@@ -1,6 +1,8 @@
-﻿using DeadlockSoundRecorder.Models;
+﻿using DeadlockSoundRecorder.Helpers;
+using DeadlockSoundRecorder.Models;
 using DeadlockSoundRecorder.Services.AudioEffects;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -91,14 +93,14 @@ namespace DeadlockSoundRecorder.Services
                 // Retrieve files recursively.
                 string[] filePaths = Directory.GetFiles(
                     packPath,
-                    "*",
+                    "*.wav",
                     SearchOption.AllDirectories
                 );
 
                 foreach (string filePath in filePaths)
                 {
                     // Preserve the relative directory structure.
-                    string relativePath = GetRelativePath(
+                    string relativePath = PathHelper.GetRelativePath(
                         packPath,
                         filePath
                     );
@@ -113,24 +115,6 @@ namespace DeadlockSoundRecorder.Services
                         Path.GetDirectoryName(outputFilePath)
                     );
 
-                    // Skip effects.json.
-                    if (Path.GetFileName(filePath).Equals(
-                        "effects.json",
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    string extension = Path.GetExtension(filePath);
-
-                    // Copy unsupported files unchanged.
-                    if (!new[] { ".wav", ".mp3", ".aiff", ".aif" }
-                        .Contains(extension, StringComparer.OrdinalIgnoreCase))
-                    {
-                        File.Copy(filePath, outputFilePath, true);
-                        continue;
-                    }
-
                     await Task.Run(() =>
                     {
                         using (var reader = new AudioFileReader(filePath))
@@ -141,12 +125,41 @@ namespace DeadlockSoundRecorder.Services
                                     reader.WaveFormat.Channels
                                 );
 
+                            AudioEffectsFileConfig fileConfig =
+                                AudioEffectService.Instance.GetFileConfig(
+                                    PathHelper.GetRelativePath(packPath, filePath)
+                                );
+
+                            // Apply trimming if configured.
+                            // Apply trimming if configured.
+                            ISampleProvider sampleProvider = reader;
+
+                            if (fileConfig != null &&
+                                (fileConfig.TrimStart != TimeSpan.Zero ||
+                                 fileConfig.TrimEnd != TimeSpan.Zero))
+                            {
+                                var offsetProvider = new OffsetSampleProvider(sampleProvider);
+
+                                if (fileConfig.TrimStart != TimeSpan.Zero)
+                                    offsetProvider.SkipOver = fileConfig.TrimStart;
+
+                                TimeSpan endTime = fileConfig.TrimEnd != TimeSpan.Zero
+                                    ? fileConfig.TrimEnd
+                                    : reader.TotalTime;
+
+                                TimeSpan startTime = fileConfig.TrimStart;
+
+                                offsetProvider.Take = endTime - startTime;
+
+                                sampleProvider = offsetProvider;
+                            }
+
+                            // Apply audio effects to the trimmed audio.
                             var effectProvider = new AudioEffectSampleProvider(
-                                reader,
+                                sampleProvider,
                                 effectChains
                             );
 
-                            // Export processed audio as WAV.
                             string wavOutputPath = Path.ChangeExtension(
                                 outputFilePath,
                                 ".wav"
@@ -158,6 +171,7 @@ namespace DeadlockSoundRecorder.Services
                             );
                         }
                     });
+
                 }
 
                 return true;
@@ -167,21 +181,6 @@ namespace DeadlockSoundRecorder.Services
                 System.Diagnostics.Debug.WriteLine(ex);
                 return false;
             }
-        }
-
-        private string GetRelativePath(string basePath, string filePath)
-        {
-            Uri baseUri = new Uri(
-                basePath.TrimEnd(Path.DirectorySeparatorChar) +
-                Path.DirectorySeparatorChar
-            );
-
-            Uri fileUri = new Uri(filePath);
-
-            return Uri.UnescapeDataString(
-                baseUri.MakeRelativeUri(fileUri).ToString()
-                    .Replace('/', Path.DirectorySeparatorChar)
-            );
         }
     }
 }

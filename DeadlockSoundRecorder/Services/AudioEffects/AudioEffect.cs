@@ -21,20 +21,27 @@ namespace DeadlockSoundRecorder.Services.AudioEffects
 
     public abstract class AudioEffect
     {
-        public virtual List<AudioEffectControl> Controls { get; } = new List<AudioEffectControl>();
+        public virtual List<AudioEffectControl> Controls { get; }
+            = new List<AudioEffectControl>();
+
         public virtual string Name { get; set; }
-        public virtual float Process(float input) {
+
+        public virtual float Process(float input)
+        {
             return input;
         }
 
         public abstract void UpdateControl(string name, object value);
 
+        public virtual void Reset()
+        {
+            // Override in effects that maintain internal state.
+        }
+
         public void LoadConfig(AudioEffectConfig config)
         {
             if (config?.ControlConfigs == null)
-            {
                 return;
-            }
 
             foreach (var controlConfig in config.ControlConfigs)
             {

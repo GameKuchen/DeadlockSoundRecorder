@@ -1,4 +1,5 @@
 ﻿
+using DeadlockSoundRecorder.Helpers;
 using DeadlockSoundRecorder.Models;
 using DeadlockSoundRecorder.Services;
 using DeadlockSoundRecorder.Services.AudioEffects;
@@ -7,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.Remoting.Channels;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -21,8 +21,7 @@ namespace DeadlockSoundRecorder.Controls
         private AudioFileReader _audioReader;
         private WaveOutEvent _waveOut;
 
-        private readonly Timer _playbackTimer =
-            new Timer();
+        private readonly Timer _playbackTimer = new Timer();
 
         private bool _isPlaying;
         private bool _isDragging;
@@ -35,8 +34,157 @@ namespace DeadlockSoundRecorder.Controls
         private bool _resumeAfterDrag;
 
         private AudioEffect[][] _effectChains;
-
         private AudioEffectSampleProvider _effectProvider;
+
+        private enum TrimHandle
+        {
+            None,
+            Start,
+            End
+        }
+
+        private TrimHandle _activeTrimHandle = TrimHandle.None;
+
+        private bool _trimHandlesEnabled = true;
+
+        private float _trimStartPosition = 0f;
+        private float _trimEndPosition = 1f;
+
+        private TimeSpan _audioDuration = TimeSpan.Zero;
+
+        private const float MinimumTrimDurationSeconds = 0.01f;
+
+        /// <summary>
+        /// Limits playback to the selected trim end.
+        /// The provider dynamically checks the current reader position,
+        /// allowing seeking and changing the trim selection.
+        /// </summary>
+        private sealed class TrimEndSampleProvider : ISampleProvider
+        {
+            private readonly AudioFileReader _reader;
+            private readonly ISampleProvider _source;
+            private readonly Func<TimeSpan> _getTrimEnd;
+
+            public WaveFormat WaveFormat => _source.WaveFormat;
+
+            public TrimEndSampleProvider(
+                AudioFileReader reader,
+                Func<TimeSpan> getTrimEnd)
+            {
+                _reader = reader;
+                _source = reader;
+                _getTrimEnd = getTrimEnd;
+            }
+
+            public int Read(float[] buffer, int offset, int count)
+            {
+                TimeSpan remaining = _getTrimEnd() - _reader.CurrentTime;
+
+                if (remaining <= TimeSpan.Zero)
+                    return 0;
+
+                long remainingFrames = (long)(
+                    remaining.TotalSeconds * WaveFormat.SampleRate);
+
+                int remainingSamples = (int)Math.Min(
+                    count,
+                    remainingFrames * WaveFormat.Channels);
+
+                if (remainingSamples <= 0)
+                    return 0;
+
+                return _source.Read(
+                    buffer,
+                    offset,
+                    remainingSamples);
+            }
+        }
+
+        /// <summary>
+        /// Raised whenever the trim selection changes.
+        /// </summary>
+        public event EventHandler TrimSelectionChanged;
+
+        /// <summary>
+        /// Enables or disables the trimming handles.
+        /// </summary>
+        public bool TrimHandlesEnabled
+        {
+            get => _trimHandlesEnabled;
+            set
+            {
+                if (_trimHandlesEnabled == value)
+                    return;
+
+                _trimHandlesEnabled = value;
+
+                _activeTrimHandle = TrimHandle.None;
+
+                waveFormPanel.Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// Selected start position relative to the original audio file.
+        /// </summary>
+        public TimeSpan TrimStart
+        {
+            get => TimeSpan.FromSeconds(
+                _audioDuration.TotalSeconds * _trimStartPosition);
+
+            set
+            {
+                if (_audioDuration <= TimeSpan.Zero)
+                    return;
+
+                float position = (float)(
+                    value.TotalSeconds / _audioDuration.TotalSeconds);
+
+                position = Math.Max(0f, Math.Min(position, 1f));
+
+                float minimumGap = MinimumTrimDurationSeconds /
+                    (float)_audioDuration.TotalSeconds;
+
+                _trimStartPosition = Math.Min(
+                    position,
+                    _trimEndPosition - minimumGap);
+
+                _trimStartPosition = Math.Max(0f, _trimStartPosition);
+
+                OnTrimSelectionChanged();
+            }
+        }
+
+        /// <summary>
+        /// Selected end position relative to the original audio file.
+        /// </summary>
+        public TimeSpan TrimEnd
+        {
+            get => TimeSpan.FromSeconds(
+                _audioDuration.TotalSeconds * _trimEndPosition);
+
+            set
+            {
+                if (_audioDuration <= TimeSpan.Zero)
+                    return;
+
+                float position = (float)(
+                    value.TotalSeconds / _audioDuration.TotalSeconds);
+
+                position = Math.Max(0f, Math.Min(position, 1f));
+
+                float minimumGap = MinimumTrimDurationSeconds /
+                    (float)_audioDuration.TotalSeconds;
+
+                _trimEndPosition = Math.Max(
+                    position,
+                    _trimStartPosition + minimumGap);
+
+                _trimEndPosition = Math.Min(1f, _trimEndPosition);
+
+                OnTrimSelectionChanged();
+            }
+        }
 
         public string AudioFilePath
         {
@@ -52,12 +200,20 @@ namespace DeadlockSoundRecorder.Controls
                 _progress = 0;
                 _waveformSamples = Array.Empty<float>();
 
+                _audioDuration = TimeSpan.Zero;
+
+                _trimStartPosition = 0f;
+                _trimEndPosition = 1f;
+
+                _activeTrimHandle = TrimHandle.None;
+
                 waveFormPanel.Invalidate();
 
                 if (!string.IsNullOrEmpty(value))
                 {
                     _ = LoadWaveformAsync();
-                } else
+                }
+                else
                 {
                     _waveformMin = Array.Empty<float>();
                     _waveformMax = Array.Empty<float>();
@@ -81,6 +237,7 @@ namespace DeadlockSoundRecorder.Controls
             statusLabel.ForeColor = AppColors.TextTertiary;
 
             waveFormPanel.Paint += WaveFormPanel_Paint;
+
             waveFormPanel.Resize += (s, e) =>
             {
                 if (_waveformSamples.Length > 0)
@@ -125,9 +282,14 @@ namespace DeadlockSoundRecorder.Controls
 
                 AudioEffectService.Instance.EffectRemoved -=
                     AudioEffectService_EffectRemoved;
-
-                AudioEffectService.Instance.EffectControlChanged -= AudioEffectService_EffectControlChanged;
             };
+        }
+
+        private void OnTrimSelectionChanged()
+        {
+            waveFormPanel.Invalidate();
+
+            TrimSelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void AudioEffectService_EffectControlChanged(
@@ -136,14 +298,12 @@ namespace DeadlockSoundRecorder.Controls
             string controlName,
             object value)
         {
-            // Only update the currently playing file.
             if (filePath != AudioFilePath)
                 return;
 
             if (_effectChains == null)
                 return;
 
-            // Update every channel's instance of this effect.
             foreach (var chain in _effectChains)
             {
                 foreach (var effect in chain)
@@ -156,7 +316,9 @@ namespace DeadlockSoundRecorder.Controls
             }
         }
 
-        private void AudioEffectService_EffectAdded(string filePath, AudioEffectConfig effectConfig)
+        private void AudioEffectService_EffectAdded(
+            string filePath,
+            AudioEffectConfig effectConfig)
         {
             if (filePath != AudioFilePath || effectConfig == null)
                 return;
@@ -167,7 +329,9 @@ namespace DeadlockSoundRecorder.Controls
             RebuildEffectPipeline();
         }
 
-        private void AudioEffectService_EffectRemoved(string filePath, AudioEffectConfig effectConfig)
+        private void AudioEffectService_EffectRemoved(
+            string filePath,
+            AudioEffectConfig effectConfig)
         {
             if (filePath != AudioFilePath)
                 return;
@@ -179,17 +343,54 @@ namespace DeadlockSoundRecorder.Controls
         }
 
         private void WaveFormPanel_MouseDown(
-    object sender, MouseEventArgs e)
+            object sender,
+            MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left)
                 return;
+
+            int width = waveFormPanel.ClientSize.Width;
+
+            if (width <= 0)
+                return;
+
+            if (TrimHandlesEnabled && _audioDuration > TimeSpan.Zero)
+            {
+                int startX = (int)(_trimStartPosition * width);
+                int endX = (int)(_trimEndPosition * width);
+
+                const int handleHitWidth = 10;
+
+                if (Math.Abs(e.X - startX) <= handleHitWidth)
+                {
+                    _activeTrimHandle = TrimHandle.Start;
+                }
+                else if (Math.Abs(e.X - endX) <= handleHitWidth)
+                {
+                    _activeTrimHandle = TrimHandle.End;
+                }
+
+                if (_activeTrimHandle != TrimHandle.None)
+                {
+                    _resumeAfterDrag = _isPlaying;
+
+                    waveFormPanel.Capture = true;
+
+                    if (_resumeAfterDrag)
+                    {
+                        _waveOut.Pause();
+                        _playbackTimer.Stop();
+                    }
+
+                    return;
+                }
+            }
 
             _isDragging = true;
             _resumeAfterDrag = _isPlaying;
 
             waveFormPanel.Capture = true;
 
-            // Temporarily pause audio while seeking.
             if (_resumeAfterDrag)
             {
                 _waveOut.Pause();
@@ -200,8 +401,15 @@ namespace DeadlockSoundRecorder.Controls
         }
 
         private void WaveFormPanel_MouseMove(
-            object sender, MouseEventArgs e)
+            object sender,
+            MouseEventArgs e)
         {
+            if (_activeTrimHandle != TrimHandle.None)
+            {
+                UpdateTrimPosition(e.X);
+                return;
+            }
+
             if (!_isDragging)
                 return;
 
@@ -209,22 +417,115 @@ namespace DeadlockSoundRecorder.Controls
         }
 
         private void WaveFormPanel_MouseUp(
-            object sender, MouseEventArgs e)
+            object sender,
+            MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left)
                 return;
 
             _isDragging = false;
+            _activeTrimHandle = TrimHandle.None;
+
             waveFormPanel.Capture = false;
 
-            // Resume playback if it was playing before dragging.
             if (_resumeAfterDrag)
             {
-                _waveOut.Play();
-                _playbackTimer.Start();
+                if (_audioReader != null)
+                {
+                    if (_audioReader.CurrentTime < TrimStart ||
+                        _audioReader.CurrentTime >= TrimEnd)
+                    {
+                        _audioReader.CurrentTime = TrimStart;
+                        _progress = _trimStartPosition;
+                    }
+                }
+
+                if (_waveOut != null)
+                {
+                    _waveOut.Play();
+                    _playbackTimer.Start();
+                }
             }
 
             _resumeAfterDrag = false;
+
+            waveFormPanel.Invalidate();
+        }
+
+        private void UpdateTrimPosition(int mouseX)
+        {
+            if (!_trimHandlesEnabled ||
+                _audioDuration <= TimeSpan.Zero ||
+                _activeTrimHandle == TrimHandle.None)
+                return;
+
+            int width = waveFormPanel.ClientSize.Width;
+
+            if (width <= 0)
+                return;
+
+            float newPosition = Math.Max(
+                0f,
+                Math.Min(mouseX / (float)width, 1f));
+
+            float minimumGap = (float)(
+                MinimumTrimDurationSeconds /
+                _audioDuration.TotalSeconds);
+
+            minimumGap = Math.Min(minimumGap, 1f);
+
+            float oldPosition;
+
+            if (_activeTrimHandle == TrimHandle.Start)
+            {
+                oldPosition = _trimStartPosition;
+
+                newPosition = Math.Max(
+                    0f,
+                    Math.Min(newPosition, _trimEndPosition - minimumGap));
+
+                if (Math.Abs(newPosition - oldPosition) < 0.000001f)
+                    return;
+
+                _trimStartPosition = newPosition;
+            }
+            else
+            {
+                oldPosition = _trimEndPosition;
+
+                newPosition = Math.Min(
+                    1f,
+                    Math.Max(newPosition, _trimStartPosition + minimumGap));
+
+                if (Math.Abs(newPosition - oldPosition) < 0.000001f)
+                    return;
+
+                _trimEndPosition = newPosition;
+            }
+
+            InvalidateTrimHandleChange(oldPosition, newPosition);
+
+            if (_audioReader != null)
+            {
+                float currentPosition = (float)(
+                    _audioReader.CurrentTime.TotalSeconds /
+                    _audioDuration.TotalSeconds);
+
+                if (currentPosition < _trimStartPosition ||
+                    currentPosition >= _trimEndPosition)
+                {
+                    float oldProgress = _progress;
+
+                    _audioReader.CurrentTime = TimeSpan.FromSeconds(
+                        _audioDuration.TotalSeconds * _trimStartPosition);
+
+                    _progress = _trimStartPosition;
+
+                    InvalidateProgressChange(oldProgress, _progress);
+                }
+            }
+
+            TrimSelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void SeekToPosition(int mouseX)
@@ -236,21 +537,27 @@ namespace DeadlockSoundRecorder.Controls
             EnsurePlaybackInitialized();
 
             int width = waveFormPanel.ClientSize.Width;
+
             if (width <= 0)
                 return;
 
             float oldProgress = _progress;
-            float position = Math.Max(0f, Math.Min(mouseX / (float)width, 1f));
+
+            float position = Math.Max(
+                _trimStartPosition,
+                Math.Min(mouseX / (float)width, _trimEndPosition));
 
             _audioReader.CurrentTime = TimeSpan.FromSeconds(
                 _audioReader.TotalTime.TotalSeconds * position);
 
             _progress = position;
+
             InvalidateProgressChange(oldProgress, _progress);
         }
 
-        // Repaint only the part whose waveform color or playhead changed.
-        private void InvalidateProgressChange(float oldProgress, float newProgress)
+        private void InvalidateProgressChange(
+            float oldProgress,
+            float newProgress)
         {
             int width = waveFormPanel.ClientSize.Width;
             int height = waveFormPanel.ClientSize.Height;
@@ -261,12 +568,12 @@ namespace DeadlockSoundRecorder.Controls
             int oldX = (int)Math.Round(oldProgress * width);
             int newX = (int)Math.Round(newProgress * width);
 
-            // Include a little padding for the 2px playhead pen.
             int left = Math.Max(0, Math.Min(oldX, newX) - 2);
             int right = Math.Min(width, Math.Max(oldX, newX) + 3);
 
             if (right > left)
-                waveFormPanel.Invalidate(new Rectangle(left, 0, right - left, height));
+                waveFormPanel.Invalidate(
+                    new Rectangle(left, 0, right - left, height));
         }
 
         private void RebuildEffectPipeline()
@@ -274,15 +581,12 @@ namespace DeadlockSoundRecorder.Controls
             if (_audioReader == null)
                 return;
 
-            // Remember the current playback state.
             bool wasPlaying = _isPlaying;
             TimeSpan currentPosition = _audioReader.CurrentTime;
 
-            // Stop playback and prevent timer updates.
             _playbackTimer.Stop();
             _isPlaying = false;
 
-            // Dispose the old playback output.
             if (_waveOut != null)
             {
                 _waveOut.PlaybackStopped -= WaveOut_PlaybackStopped;
@@ -291,22 +595,21 @@ namespace DeadlockSoundRecorder.Controls
                 _waveOut = null;
             }
 
-            // Dispose the old audio reader.
             _effectProvider = null;
 
             _audioReader.Dispose();
             _audioReader = null;
 
-            // Recreate the entire pipeline using the latest effects.
             EnsurePlaybackInitialized();
 
-            // Restore the playback position.
-            if (currentPosition > _audioReader.TotalTime)
-                currentPosition = _audioReader.TotalTime;
+            if (currentPosition < TrimStart ||
+                currentPosition >= TrimEnd)
+            {
+                currentPosition = TrimStart;
+            }
 
             _audioReader.CurrentTime = currentPosition;
 
-            // Resume playback if it was playing before.
             if (wasPlaying)
             {
                 _waveOut.Play();
@@ -317,7 +620,6 @@ namespace DeadlockSoundRecorder.Controls
             UpdatePlayButton();
         }
 
-
         private void EnsurePlaybackInitialized()
         {
             if (_audioReader != null && _waveOut != null)
@@ -325,42 +627,46 @@ namespace DeadlockSoundRecorder.Controls
 
             _audioReader = new AudioFileReader(AudioFilePath);
 
-            _effectChains = AudioEffectService.Instance.CreateEffectChainsForFile(
-                AudioFilePath,
-                _audioReader.WaveFormat.Channels
-             );
+            _audioDuration = _audioReader.TotalTime;
+
+            // Recreate the effect chains.
+            // This creates fresh effect instances and clears their internal
+            // delay buffers, including the echo effect's history.
+            _effectChains =
+                AudioEffectService.Instance.CreateEffectChainsForFile(
+                    AudioFilePath,
+                    _audioReader.WaveFormat.Channels
+                );
+
+            // Rebuild the provider using the fresh effect instances.
+            var trimmedProvider = new TrimEndSampleProvider(
+                _audioReader,
+                () => TrimEnd
+            );
 
             _effectProvider = new AudioEffectSampleProvider(
-                _audioReader,
+                trimmedProvider,
                 _effectChains
             );
 
+            // Create a fresh output device.
             _waveOut = new WaveOutEvent();
-
-            // Initialize with processed audio instead of raw audio.
             _waveOut.Init(_effectProvider);
-
             _waveOut.PlaybackStopped += WaveOut_PlaybackStopped;
         }
 
-
         private void UpdatePlayButton()
         {
-            // Index 0 = play, index 1 = pause.
-            playButton.Image = _isPlaying ? Properties.Resources.pauseSolidBlack : Properties.Resources.playSolidBlack;
+            playButton.Image = _isPlaying
+                ? Properties.Resources.pauseSolidBlack
+                : Properties.Resources.playSolidBlack;
 
             playButton.Invalidate();
         }
 
         private void UpdateStatusLabel()
         {
-            if (_waveformSamples.Length > 0)
-            {
-                statusLabel.Visible = false;
-            } else
-            {
-                statusLabel.Visible = true;
-            }
+            statusLabel.Visible = _waveformSamples.Length == 0;
         }
 
         private void PlaybackTimer_Tick(object sender, EventArgs e)
@@ -383,21 +689,37 @@ namespace DeadlockSoundRecorder.Controls
                 InvalidateProgressChange(oldProgress, _progress);
         }
 
-        private void WaveOut_PlaybackStopped(object sender, StoppedEventArgs e)
+        private void WaveOut_PlaybackStopped(
+    object sender,
+    StoppedEventArgs e)
         {
             if (IsDisposed || !IsHandleCreated)
                 return;
 
             BeginInvoke(new Action(() =>
             {
+                if (IsDisposed || _audioReader == null)
+                    return;
+
                 _isPlaying = false;
                 _playbackTimer.Stop();
 
-                if (_audioReader != null)
+                // Dispose the old output device and its queued buffers.
+                if (_waveOut != null)
                 {
-                    _audioReader.CurrentTime = TimeSpan.Zero;
-                    _progress = 0;
+                    _waveOut.PlaybackStopped -= WaveOut_PlaybackStopped;
+                    _waveOut.Dispose();
+                    _waveOut = null;
                 }
+
+                // Reset the reader to the selected trim start.
+                _audioReader.CurrentTime = TrimStart;
+                _progress = _trimStartPosition;
+
+                // Create a fresh output device using the existing provider.
+                _waveOut = new WaveOutEvent();
+                _waveOut.Init(_effectProvider);
+                _waveOut.PlaybackStopped += WaveOut_PlaybackStopped;
 
                 UpdatePlayButton();
                 waveFormPanel.Invalidate();
@@ -406,7 +728,8 @@ namespace DeadlockSoundRecorder.Controls
 
         private void BuildWaveformCache()
         {
-            if (_waveformSamples == null || _waveformSamples.Length == 0)
+            if (_waveformSamples == null ||
+                _waveformSamples.Length == 0)
             {
                 _waveformMin = Array.Empty<float>();
                 _waveformMax = Array.Empty<float>();
@@ -469,6 +792,11 @@ namespace DeadlockSoundRecorder.Controls
 
             string filePath = AudioFilePath;
 
+            using (var reader = new AudioFileReader(filePath))
+            {
+                _audioDuration = reader.TotalTime;
+            }
+
             try
             {
                 float[] samples = await Task.Run(() =>
@@ -482,7 +810,8 @@ namespace DeadlockSoundRecorder.Controls
 
                         int read;
 
-                        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+                        while ((read = reader.Read(
+                            buffer, 0, buffer.Length)) > 0)
                         {
                             int frames = read / channels;
 
@@ -490,6 +819,7 @@ namespace DeadlockSoundRecorder.Controls
                             {
                                 float strongestSample = 0f;
                                 float strongestMagnitude = -1f;
+
                                 int frameOffset = i * channels;
 
                                 for (int c = 0; c < channels; c++)
@@ -512,7 +842,6 @@ namespace DeadlockSoundRecorder.Controls
                     }
                 });
 
-                // Ignore outdated loading operations
                 if (AudioFilePath != filePath)
                     return;
 
@@ -521,9 +850,7 @@ namespace DeadlockSoundRecorder.Controls
                 UpdateStatusLabel();
 
                 if (waveFormPanel.Width > 0)
-                {
                     BuildWaveformCache();
-                }
 
                 playButton.Enabled = true;
 
@@ -535,23 +862,31 @@ namespace DeadlockSoundRecorder.Controls
             }
         }
 
-        private void WaveFormPanel_Paint(object sender, PaintEventArgs e)
+        private void WaveFormPanel_Paint(
+            object sender,
+            PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+
             Rectangle clip = Rectangle.Intersect(
-                e.ClipRectangle, waveFormPanel.ClientRectangle);
+                e.ClipRectangle,
+                waveFormPanel.ClientRectangle);
 
             int width = Math.Min(
                 waveFormPanel.ClientSize.Width,
                 _waveformMin.Length);
+
             int height = waveFormPanel.ClientSize.Height;
 
-            if (width <= 0 || height <= 0 || clip.Width <= 0 || clip.Height <= 0)
+            if (width <= 0 || height <= 0 ||
+                clip.Width <= 0 || clip.Height <= 0)
                 return;
 
-            // Clear only the invalidated area. Graphics.Clear() clears the whole surface.
-            using (var backgroundBrush = new SolidBrush(waveFormPanel.BackColor))
+            using (var backgroundBrush = new SolidBrush(
+                waveFormPanel.BackColor))
+            {
                 g.FillRectangle(backgroundBrush, clip);
+            }
 
             float centerY = height / 2f;
             float halfHeight = height * 0.45f;
@@ -560,23 +895,83 @@ namespace DeadlockSoundRecorder.Controls
             int firstX = Math.Max(0, clip.Left);
             int lastX = Math.Min(width - 1, clip.Right - 1);
 
+            float trimStartX = _trimStartPosition * width;
+            float trimEndX = _trimEndPosition * width;
+
             using (Pen playedPen = new Pen(AppColors.Primary, 1f))
-            using (Pen remainingPen = new Pen(AppColors.BackgroundTertiary, 1f))
+            using (Pen remainingPen = new Pen(
+                AppColors.BackgroundTertiary, 1f))
             using (Pen markerPen = new Pen(AppColors.Primary, 2f))
+            using (Pen trimPen = new Pen(AppColors.Primary, 2f))
+            using (Pen dimPen = new Pen(
+                Color.FromArgb(90, AppColors.BackgroundTertiary), 1f))
+            using (SolidBrush handleBrush = new SolidBrush(
+                AppColors.Primary))
             {
-                // Draw only waveform columns inside the invalidated clip.
                 for (int x = firstX; x <= lastX; x++)
                 {
-                    float top = centerY - _waveformMax[x] * halfHeight;
-                    float bottom = centerY - _waveformMin[x] * halfHeight;
-                    Pen pen = x < progressX ? playedPen : remainingPen;
-                    g.DrawLine(pen, x, top, x, bottom);
+                    float top = centerY -
+                        _waveformMax[x] * halfHeight;
+
+                    float bottom = centerY -
+                        _waveformMin[x] * halfHeight;
+
+                    bool insideSelection =
+                        !TrimHandlesEnabled ||
+                        (x >= trimStartX && x <= trimEndX);
+
+                    if (!insideSelection)
+                    {
+                        g.DrawLine(dimPen, x, top, x, bottom);
+                    }
+                    else
+                    {
+                        Pen pen = x < progressX
+                            ? playedPen
+                            : remainingPen;
+
+                        g.DrawLine(pen, x, top, x, bottom);
+                    }
                 }
 
-                // Draw the playhead only when it intersects this paint region.
-                if (progressX >= clip.Left - 1 && progressX <= clip.Right + 1)
+                if (progressX >= clip.Left - 1 &&
+                    progressX <= clip.Right + 1)
                 {
-                    g.DrawLine(markerPen, progressX, 0, progressX, height);
+                    g.DrawLine(
+                        markerPen,
+                        progressX, 0,
+                        progressX, height);
+                }
+
+                if (TrimHandlesEnabled)
+                {
+                    int startX = Math.Max(
+                        0,
+                        Math.Min(width - 1, (int)trimStartX));
+
+                    int endX = Math.Max(
+                        0,
+                        Math.Min(width - 1, (int)trimEndX));
+
+                    g.DrawLine(trimPen, startX, 0, startX, height);
+                    g.DrawLine(trimPen, endX, 0, endX, height);
+
+                    const int handleWidth = 8;
+                    const int handleHeight = 16;
+
+                    g.FillRectangle(
+                        handleBrush,
+                        startX - handleWidth / 2,
+                        height / 2 - handleHeight / 2,
+                        handleWidth,
+                        handleHeight);
+
+                    g.FillRectangle(
+                        handleBrush,
+                        endX - handleWidth / 2,
+                        height / 2 - handleHeight / 2,
+                        handleWidth,
+                        handleHeight);
                 }
             }
         }
@@ -595,6 +990,7 @@ namespace DeadlockSoundRecorder.Controls
             if (_isPlaying)
             {
                 _waveOut.Pause();
+
                 _isPlaying = false;
                 _playbackTimer.Stop();
             }
@@ -602,11 +998,16 @@ namespace DeadlockSoundRecorder.Controls
             {
                 EnsurePlaybackInitialized();
 
-                // Restart if playback reached the end.
-                if (_audioReader.CurrentTime >= _audioReader.TotalTime)
-                    _audioReader.CurrentTime = TimeSpan.Zero;
+                if (_audioReader.CurrentTime < TrimStart ||
+                    _audioReader.CurrentTime >= TrimEnd)
+                {
+                    _audioReader.CurrentTime = TrimStart;
+                }
+
+                _effectProvider?.ResetEffects();
 
                 _waveOut.Play();
+
                 _isPlaying = true;
                 _playbackTimer.Start();
             }
@@ -625,8 +1026,10 @@ namespace DeadlockSoundRecorder.Controls
             if (_waveOut != null)
             {
                 _waveOut.PlaybackStopped -= WaveOut_PlaybackStopped;
+
                 _waveOut.Stop();
                 _waveOut.Dispose();
+
                 _waveOut = null;
             }
 
@@ -637,6 +1040,71 @@ namespace DeadlockSoundRecorder.Controls
             }
 
             UpdatePlayButton();
+        }
+
+        private void InvalidateTrimHandleChange(
+            float oldPosition,
+            float newPosition)
+        {
+            int width = waveFormPanel.ClientSize.Width;
+            int height = waveFormPanel.ClientSize.Height;
+
+            if (width <= 0 || height <= 0)
+                return;
+
+            int oldX = (int)Math.Round(oldPosition * width);
+            int newX = (int)Math.Round(newPosition * width);
+
+            const int handlePadding = 8;
+
+            int left = Math.Max(
+                0,
+                Math.Min(oldX, newX) - handlePadding);
+
+            int right = Math.Min(
+                width,
+                Math.Max(oldX, newX) + handlePadding);
+
+            if (right > left)
+            {
+                waveFormPanel.Invalidate(
+                    new Rectangle(left, 0, right - left, height));
+            }
+        }
+
+        public void SetTrimRange(TimeSpan start, TimeSpan end)
+        {
+            if (_audioDuration <= TimeSpan.Zero)
+                return;
+
+            float duration = (float)_audioDuration.TotalSeconds;
+
+            float minimumGap = MinimumTrimDurationSeconds / duration;
+
+            float startPosition = MathHelper.Clamp(
+                (float)(start.TotalSeconds / duration), 0f, 1f);
+
+            float endPosition = MathHelper.Clamp(
+                (float)(end.TotalSeconds / duration), 0f, 1f);
+
+            if (endPosition - startPosition < minimumGap)
+            {
+                endPosition = Math.Min(
+                    1f,
+                    startPosition + minimumGap);
+
+                if (endPosition - startPosition < minimumGap)
+                {
+                    startPosition = Math.Max(
+                        0f,
+                        endPosition - minimumGap);
+                }
+            }
+
+            _trimStartPosition = startPosition;
+            _trimEndPosition = endPosition;
+
+            OnTrimSelectionChanged();
         }
     }
 }

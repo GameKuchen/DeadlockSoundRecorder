@@ -1,4 +1,5 @@
-﻿using DeadlockSoundRecorder.Models;
+﻿using DeadlockSoundRecorder.Helpers;
+using DeadlockSoundRecorder.Models;
 using DeadlockSoundRecorder.Services.AudioEffects;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -19,6 +20,8 @@ namespace DeadlockSoundRecorder.Services
         public static Soundpack CurrentPack { get; set; }
 
         public string CurrentFilePath { get; set; }
+
+        public string RelativeCurrentFilePath => PathHelper.GetRelativePath(CurrentPack.FolderPath, CurrentFilePath);
 
         public AudioEffectsConfig CurrentConfig { get; private set; }
 
@@ -51,13 +54,13 @@ namespace DeadlockSoundRecorder.Services
             object value)
         {
             var fileConfig = CurrentConfig.files
-                .FirstOrDefault(v => v.FilePath == CurrentFilePath);
+                .FirstOrDefault(v => v.FilePath == RelativeCurrentFilePath);
 
             if (fileConfig == null)
             {
                 fileConfig = new AudioEffectsFileConfig()
                 {
-                    FilePath = CurrentFilePath,
+                    FilePath = RelativeCurrentFilePath,
                     Effects = new List<AudioEffectConfig>()
                 };
 
@@ -103,16 +106,38 @@ namespace DeadlockSoundRecorder.Services
             Save();
         }
 
+        public AudioEffectsFileConfig CreateFileConfig(AudioEffectsFileConfig audioEffectsFileConfig)
+        {
+            if(audioEffectsFileConfig.FilePath == null)
+            {
+                throw new ArgumentNullException("audioEffectsFileConfig.FilePath", "FilePath can not be null");
+            }
+
+            AudioEffectsFileConfig existingAudioEffectsFileConfig = CurrentConfig.files
+               .FirstOrDefault(v => v.FilePath == RelativeCurrentFilePath);
+
+            if(existingAudioEffectsFileConfig != null)
+            {
+                return existingAudioEffectsFileConfig;
+            }
+
+            CurrentConfig.files.Add(audioEffectsFileConfig);
+
+            Save();
+
+            return audioEffectsFileConfig;
+        }
+
         public void AppendEffect(AudioEffect effect)
         {
             var fileConfig = CurrentConfig.files
-               .FirstOrDefault(v => v.FilePath == CurrentFilePath);
+               .FirstOrDefault(v => v.FilePath == RelativeCurrentFilePath);
 
             if (fileConfig == null)
             {
                 fileConfig = new AudioEffectsFileConfig()
                 {
-                    FilePath = CurrentFilePath,
+                    FilePath = RelativeCurrentFilePath,
                     Effects = new List<AudioEffectConfig>()
                 };
 
@@ -158,7 +183,7 @@ namespace DeadlockSoundRecorder.Services
                 return;
             }
 
-            AudioEffectsFileConfig fileConfig = CurrentConfig.files.FirstOrDefault(v => v.FilePath == CurrentFilePath);
+            AudioEffectsFileConfig fileConfig = CurrentConfig.files.FirstOrDefault(v => v.FilePath == RelativeCurrentFilePath);
 
             if (fileConfig == null)
             {
@@ -179,8 +204,10 @@ namespace DeadlockSoundRecorder.Services
             string filePath,
             int channels)
         {
+            string relativeFilePath = PathHelper.GetRelativePath(CurrentPack.FolderPath, filePath);
+
             var fileConfig = CurrentConfig?.files?
-                .FirstOrDefault(v => v.FilePath == filePath);
+                .FirstOrDefault(v => v.FilePath == relativeFilePath);
 
             var effectConfigs = fileConfig?.Effects
                 ?? new List<AudioEffectConfig>();
@@ -241,6 +268,17 @@ namespace DeadlockSoundRecorder.Services
             return effect;
         }
 
+        public AudioEffectsFileConfig GetFileConfig(string relativeFilePath)
+        {
+            if (String.IsNullOrEmpty(relativeFilePath))
+            {
+                return null;
+            }
+
+            return CurrentConfig?.files?
+                .FirstOrDefault(v => v.FilePath == relativeFilePath);
+        }
+
         public AudioEffectsFileConfig GetCurrentFileConfig()
         {
             if(String.IsNullOrEmpty(CurrentFilePath))
@@ -249,7 +287,22 @@ namespace DeadlockSoundRecorder.Services
             }
 
             return CurrentConfig?.files?
-                .FirstOrDefault(v => v.FilePath == CurrentFilePath);
+                .FirstOrDefault(v => v.FilePath == RelativeCurrentFilePath);
+        }
+
+        public void ResetCurrentTrimSpan()
+        {
+            AudioEffectsFileConfig fileConfig = GetCurrentFileConfig();
+
+            if(fileConfig == null)
+            {
+                return;
+            }
+
+            fileConfig.TrimStart = new TimeSpan();
+            fileConfig.TrimEnd = new TimeSpan();
+
+            Save();
         }
 
         public void UpdateEffectOrder(IList<AudioEffectConfig> orderedEffects)

@@ -46,5 +46,16 @@ namespace DeadlockSoundRecorder.Services.AudioEffects
 
             return samplesRead;
         }
+
+        public void ResetEffects()
+        {
+            foreach (var chain in _effectChains)
+            {
+                foreach (var effect in chain)
+                {
+                    effect.Reset();
+                }
+            }
+        }
     }
 }

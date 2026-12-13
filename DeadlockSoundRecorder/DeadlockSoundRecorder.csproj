@@ -138,6 +138,7 @@
     </Compile>
     <Compile Include="Helpers\KV3Parser.cs" />
     <Compile Include="Helpers\MathHelper.cs" />
+    <Compile Include="Helpers\PathHelper.cs" />
     <Compile Include="Helpers\PromptHelper.cs" />
     <Compile Include="Helpers\SortHelper.cs" />
     <Compile Include="Models\AppConfig.cs" />
@@ -173,6 +174,7 @@
     <Compile Include="Services\AudioRecordingService.cs" />
     <Compile Include="Services\FileBrowserService.cs" />
     <Compile Include="Services\InstallationService.cs" />
+    <Compile Include="Services\LegacyService.cs" />
     <Compile Include="Services\SoundpackService.cs" />
     <Compile Include="Tabs\EditorTab.cs">
       <SubType>UserControl</SubType>

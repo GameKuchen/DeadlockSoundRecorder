@@ -135,7 +135,7 @@
             // chooseFileButton
             // 
             this.chooseFileButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.chooseFileButton.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
+            this.chooseFileButton.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
             this.chooseFileButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this.chooseFileButton.Enabled = false;
             this.chooseFileButton.FlatAppearance.BorderSize = 0;
@@ -274,7 +274,7 @@
             // recordButton
             // 
             this.recordButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.recordButton.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
+            this.recordButton.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
             this.recordButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this.recordButton.Enabled = false;
             this.recordButton.FlatAppearance.BorderSize = 0;
@@ -294,24 +294,32 @@
             this.customAudioPlayer.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
             this.customAudioPlayer.AudioFilePath = null;
+            this.customAudioPlayer.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
             this.customAudioPlayer.Location = new System.Drawing.Point(301, 123);
             this.customAudioPlayer.Margin = new System.Windows.Forms.Padding(0);
             this.customAudioPlayer.Name = "customAudioPlayer";
             this.customAudioPlayer.Padding = new System.Windows.Forms.Padding(4);
             this.customAudioPlayer.Size = new System.Drawing.Size(628, 69);
             this.customAudioPlayer.TabIndex = 31;
+            this.customAudioPlayer.TrimEnd = System.TimeSpan.Parse("00:00:00");
+            this.customAudioPlayer.TrimHandlesEnabled = true;
+            this.customAudioPlayer.TrimStart = System.TimeSpan.Parse("00:00:00");
             // 
             // originalAudioPlayer
             // 
             this.originalAudioPlayer.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
             this.originalAudioPlayer.AudioFilePath = null;
+            this.originalAudioPlayer.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
             this.originalAudioPlayer.Location = new System.Drawing.Point(301, 27);
             this.originalAudioPlayer.Margin = new System.Windows.Forms.Padding(0);
             this.originalAudioPlayer.Name = "originalAudioPlayer";
             this.originalAudioPlayer.Padding = new System.Windows.Forms.Padding(4);
             this.originalAudioPlayer.Size = new System.Drawing.Size(628, 69);
             this.originalAudioPlayer.TabIndex = 30;
+            this.originalAudioPlayer.TrimEnd = System.TimeSpan.Parse("00:00:00");
+            this.originalAudioPlayer.TrimHandlesEnabled = false;
+            this.originalAudioPlayer.TrimStart = System.TimeSpan.Parse("00:00:00");
             // 
             // filesTreeView
             // 

@@ -55,10 +55,5 @@ namespace DeadlockSoundRecorder.Services.AudioEffects
                     break;
             }
         }
-
-        public void Reset()
-        {
-            Gain = 0.0f;
-        }
     }
 }

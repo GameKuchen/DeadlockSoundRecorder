@@ -61,6 +61,7 @@ namespace DeadlockSoundRecorder.Tabs
             gainSlider.ValueChanged += gainSlider_ValueChanged;
             isLoopedSwitch.CheckedChanged += isLoopedSwitch_CheckedChanged;
             effectComboBox.EffectChanged += EffectComboBox_EffectChanged;
+            customAudioPlayer.TrimSelectionChanged += CustomAudioPlayer_TrimSelectionChanged;
 
             gainSlider.Value = ConfigManager.Instance.Config.Gain;
 
@@ -68,6 +69,28 @@ namespace DeadlockSoundRecorder.Tabs
             PopulateFiles();
 
             UpdateNodeColors();
+        }
+
+        private void CustomAudioPlayer_TrimSelectionChanged(object sender, EventArgs e)
+        {
+            string currentFilePathWithExt = Path.ChangeExtension(currentFilePath, ".wav");
+
+            AudioEffectsFileConfig existingAudioEffectsFileConfig = AudioEffectService.Instance.GetFileConfig(currentFilePathWithExt);
+
+            if(existingAudioEffectsFileConfig == null)
+            {
+                existingAudioEffectsFileConfig = AudioEffectService.Instance.CreateFileConfig(
+                    new AudioEffectsFileConfig()
+                    {
+                        FilePath = currentFilePathWithExt
+                    }
+                );
+            }
+
+            existingAudioEffectsFileConfig.TrimStart = customAudioPlayer.TrimStart;
+            existingAudioEffectsFileConfig.TrimEnd = customAudioPlayer.TrimEnd;
+
+            AudioEffectService.Instance.Save();
         }
 
         private void InitializeEffectDragAndDrop()
@@ -335,6 +358,8 @@ namespace DeadlockSoundRecorder.Tabs
                 );
 
                 await audioRecordingService.StopRecordingAsync();
+
+                AudioEffectService.Instance.ResetCurrentTrimSpan();
 
                 currentSoundpack.LoadSoundpackFiles();
 
@@ -644,13 +669,16 @@ namespace DeadlockSoundRecorder.Tabs
                         return;
                     }
 
-                    AudioEffectService.Instance.CurrentFilePath = customFilePath;
+                    SetCurrentFile(customFilePath);
 
                     LoadEffects();
 
-                    deleteSelectedButton.Enabled = true;
-                    isLoopedSwitch.Enabled = true;
-                    effectComboBox.Enabled = true;
+                    AudioEffectsFileConfig fileConfig = AudioEffectService.Instance.GetCurrentFileConfig();
+
+                    if(fileConfig != null && (fileConfig.TrimStart.Milliseconds > 0 || fileConfig.TrimEnd.Milliseconds > 0))
+                    {
+                        customAudioPlayer.SetTrimRange(fileConfig.TrimStart, fileConfig.TrimEnd);
+                    }
 
                     isUpdatingIsLoopedSwitch = true;
                     isLoopedSwitch.Checked = soundpackFile.IsLooped;
@@ -722,7 +750,7 @@ namespace DeadlockSoundRecorder.Tabs
                 return;
             }
 
-            if(currentEffect.Name == effectConfig.Name)
+            if(currentEffect?.Name == effectConfig.Name)
             {
                 effectControlsPanel.Controls.Clear();
 
@@ -962,6 +990,8 @@ namespace DeadlockSoundRecorder.Tabs
                         MessageBox.Show("Unsupported audio format.");
                         return;
                 }
+
+                AudioEffectService.Instance.ResetCurrentTrimSpan();
 
                 currentSoundpack.LoadSoundpackFiles();
 
