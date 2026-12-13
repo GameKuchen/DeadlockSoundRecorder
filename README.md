@@ -2,7 +2,7 @@
 
 Deadlock Sound Recorder is an application to record voice lines, music and many more sounds for Deadlock.
 
-<img width="1004" height="589" alt="image" src="https://github.com/user-attachments/assets/3b93a65c-6ca2-4758-9dad-47697cb2486f" />
+<img width="1005" height="589" alt="image" src="https://github.com/user-attachments/assets/8ff66d7d-8786-4441-8cb8-69244a487352" />
 
 ## Installation
 
