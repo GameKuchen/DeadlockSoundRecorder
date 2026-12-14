@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="DeadlockSoundRecorder/DeadlockSoundRecorder.csproj" Id="db76dd6f-0508-4d3e-949e-f2b0b0a721b9" />
+  <Project Path="DeadlockSoundRecorderUpdater/DeadlockSoundRecorderUpdater.csproj" Id="0117ae8f-94d6-4b0a-90ea-19d7aaa0f59e" />
 </Solution>

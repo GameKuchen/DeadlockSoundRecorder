@@ -1,6 +1,9 @@
-﻿using DeadlockSoundRecorder.Services;
+﻿using DeadlockSoundRecorder.Helpers;
+using DeadlockSoundRecorder.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -13,8 +16,38 @@ namespace DeadlockSoundRecorder
         /// The main entry point for the application.
         /// </summary>
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            bool isDebug = false;
+
+            #if DEBUG
+                isDebug = true;
+            #endif
+
+            Dictionary<string, string> arguments = ArgumentsHelper.ParseArguments(args);
+
+            arguments.TryGetValue("--no-update", out string noUpdate);
+
+            if(!isDebug && noUpdate != "true")
+            {
+                string updaterPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DeadlockSoundRecorderUpdater.exe");
+
+                if(File.Exists(updaterPath)) {
+                    int processId = Process.GetCurrentProcess().Id;
+
+                    var startInfo = new ProcessStartInfo
+                    {
+                        FileName = updaterPath,
+                        Arguments = $"--process-id={processId}",
+                        CreateNoWindow = false
+                    };
+
+                    Process.Start(startInfo);
+
+                    return;
+                }
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 

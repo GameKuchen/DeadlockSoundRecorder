@@ -136,6 +136,7 @@
     <Compile Include="Controls\TabButton.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Helpers\ArgumentsHelper.cs" />
     <Compile Include="Helpers\KV3Parser.cs" />
     <Compile Include="Helpers\MathHelper.cs" />
     <Compile Include="Helpers\PathHelper.cs" />
