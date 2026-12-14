@@ -189,7 +189,7 @@ namespace DeadlockSoundRecorder.Services.AudioEffects
             }
         }
 
-        public void Reset()
+        public override void Reset()
         {
             // Recreate the effect to clear its internal buffers.
             // Alternatively, add Clear() methods to the individual filters.
