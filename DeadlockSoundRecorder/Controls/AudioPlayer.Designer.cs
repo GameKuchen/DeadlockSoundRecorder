@@ -31,6 +31,7 @@
             this.waveFormPanel = new System.Windows.Forms.Panel();
             this.statusLabel = new System.Windows.Forms.Label();
             this.playButton = new DeadlockSoundRecorder.Controls.RoundedButton();
+            this.loudnessLabel = new System.Windows.Forms.Label();
             this.waveFormPanel.SuspendLayout();
             this.SuspendLayout();
             // 
@@ -38,6 +39,7 @@
             // 
             this.waveFormPanel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
+            this.waveFormPanel.Controls.Add(this.loudnessLabel);
             this.waveFormPanel.Controls.Add(this.statusLabel);
             this.waveFormPanel.Location = new System.Drawing.Point(54, 7);
             this.waveFormPanel.Name = "waveFormPanel";
@@ -73,6 +75,18 @@
             this.playButton.UseVisualStyleBackColor = false;
             this.playButton.Variant = DeadlockSoundRecorder.Controls.ButtonVariant.Primary;
             // 
+            // loudnessLabel
+            // 
+            this.loudnessLabel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.loudnessLabel.BackColor = System.Drawing.Color.Transparent;
+            this.loudnessLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 6.5F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.loudnessLabel.Location = new System.Drawing.Point(291, 0);
+            this.loudnessLabel.Name = "loudnessLabel";
+            this.loudnessLabel.Size = new System.Drawing.Size(100, 14);
+            this.loudnessLabel.TabIndex = 1;
+            this.loudnessLabel.Text = "0.0 db";
+            this.loudnessLabel.TextAlign = System.Drawing.ContentAlignment.TopRight;
+            // 
             // AudioPlayer
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -93,5 +107,6 @@
         private System.Windows.Forms.Panel waveFormPanel;
         private RoundedButton playButton;
         private System.Windows.Forms.Label statusLabel;
+        private System.Windows.Forms.Label loudnessLabel;
     }
 }

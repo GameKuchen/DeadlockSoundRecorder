@@ -10,6 +10,7 @@ using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Threading;
 
 namespace DeadlockSoundRecorder.Controls
 {
@@ -21,7 +22,7 @@ namespace DeadlockSoundRecorder.Controls
         private AudioFileReader _audioReader;
         private WaveOutEvent _waveOut;
 
-        private readonly Timer _playbackTimer = new Timer();
+        private readonly System.Windows.Forms.Timer _playbackTimer = new System.Windows.Forms.Timer();
 
         private bool _isPlaying;
         private bool _isDragging;
@@ -32,6 +33,8 @@ namespace DeadlockSoundRecorder.Controls
         private float[] _waveformMax = Array.Empty<float>();
 
         private bool _resumeAfterDrag;
+
+        private int _loudnessAnalysisVersion;
 
         private AudioEffect[][] _effectChains;
         private AudioEffectSampleProvider _effectProvider;
@@ -191,6 +194,8 @@ namespace DeadlockSoundRecorder.Controls
             get => _audioFilePath;
             set
             {
+                loudnessLabel.Text = string.Empty;
+
                 if (_audioFilePath == value)
                     return;
 
@@ -212,6 +217,7 @@ namespace DeadlockSoundRecorder.Controls
                 if (!string.IsNullOrEmpty(value))
                 {
                     _ = LoadWaveformAsync();
+                    _ = AnalyzeLoudnessAsync();
                 }
                 else
                 {
@@ -235,6 +241,8 @@ namespace DeadlockSoundRecorder.Controls
             waveFormPanel.BackColor = AppColors.BackgroundCard;
 
             statusLabel.ForeColor = AppColors.TextTertiary;
+            loudnessLabel.ForeColor = AppColors.TextTertiary;
+            loudnessLabel.Text = string.Empty;
 
             waveFormPanel.Paint += WaveFormPanel_Paint;
 
@@ -314,6 +322,8 @@ namespace DeadlockSoundRecorder.Controls
                     effect.UpdateControl(controlName, value);
                 }
             }
+
+            _ = AnalyzeLoudnessAsync();
         }
 
         private void AudioEffectService_EffectAdded(
@@ -323,10 +333,10 @@ namespace DeadlockSoundRecorder.Controls
             if (filePath != AudioFilePath || effectConfig == null)
                 return;
 
-            if (_audioReader == null)
-                return;
+            if (_audioReader != null)
+                RebuildEffectPipeline();
 
-            RebuildEffectPipeline();
+            _ = AnalyzeLoudnessAsync();
         }
 
         private void AudioEffectService_EffectRemoved(
@@ -336,10 +346,10 @@ namespace DeadlockSoundRecorder.Controls
             if (filePath != AudioFilePath)
                 return;
 
-            if (_audioReader == null)
-                return;
+            if (_audioReader != null)
+                RebuildEffectPipeline();
 
-            RebuildEffectPipeline();
+            _ = AnalyzeLoudnessAsync();
         }
 
         private void WaveFormPanel_MouseDown(
@@ -799,23 +809,24 @@ namespace DeadlockSoundRecorder.Controls
 
             try
             {
-                float[] samples = await Task.Run(() =>
+                var samples = await Task.Run(() =>
                 {
                     using (var reader = new AudioFileReader(filePath))
                     {
                         int channels = reader.WaveFormat.Channels;
 
+                        var waveformSamples = new List<float>();
+
                         float[] buffer = new float[4096 * channels];
-                        var result = new List<float>();
 
-                        int read;
+                        int samplesRead;
 
-                        while ((read = reader.Read(
+                        while ((samplesRead = reader.Read(
                             buffer, 0, buffer.Length)) > 0)
                         {
-                            int frames = read / channels;
+                            int framesRead = samplesRead / channels;
 
-                            for (int i = 0; i < frames; i++)
+                            for (int i = 0; i < framesRead; i++)
                             {
                                 float strongestSample = 0f;
                                 float strongestMagnitude = -1f;
@@ -834,11 +845,11 @@ namespace DeadlockSoundRecorder.Controls
                                     }
                                 }
 
-                                result.Add(strongestSample);
+                                waveformSamples.Add(strongestSample);
                             }
                         }
 
-                        return result.ToArray();
+                        return waveformSamples.ToArray();
                     }
                 });
 
@@ -855,6 +866,77 @@ namespace DeadlockSoundRecorder.Controls
                 playButton.Enabled = true;
 
                 waveFormPanel.Invalidate();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+
+                if (AudioFilePath == filePath)
+                    playButton.Enabled = true;
+            }
+        }
+
+        private async Task AnalyzeLoudnessAsync()
+        {
+            if (string.IsNullOrEmpty(AudioFilePath) ||
+                !File.Exists(AudioFilePath))
+                return;
+
+            string filePath = AudioFilePath;
+
+            int analysisVersion = Interlocked.Increment(
+                ref _loudnessAnalysisVersion);
+
+            try
+            {
+                double peakDbfs = await Task.Run(() =>
+                {
+                    using (var reader = new AudioFileReader(filePath))
+                    {
+                        var effectChains =
+                            AudioEffectService.Instance.CreateEffectChainsForFile(
+                                filePath,
+                                reader.WaveFormat.Channels);
+
+                        var effectProvider = new AudioEffectSampleProvider(
+                            reader,
+                            effectChains);
+
+                        float[] buffer = new float[
+                            4096 * reader.WaveFormat.Channels];
+
+                        float maxPeak = 0f;
+
+                        int samplesRead;
+
+                        while ((samplesRead = effectProvider.Read(
+                            buffer, 0, buffer.Length)) > 0)
+                        {
+                            for (int i = 0; i < samplesRead; i++)
+                            {
+                                float magnitude = Math.Abs(buffer[i]);
+
+                                if (magnitude > maxPeak)
+                                    maxPeak = magnitude;
+                            }
+                        }
+
+                        return maxPeak > 0f
+                            ? 20.0 * Math.Log10(maxPeak)
+                            : double.NegativeInfinity;
+                    }
+                });
+
+                // Ignore outdated analysis results.
+                if (AudioFilePath != filePath ||
+                    analysisVersion != Volatile.Read(
+                        ref _loudnessAnalysisVersion))
+                    return;
+
+                loudnessLabel.Text =
+                    double.IsNegativeInfinity(peakDbfs)
+                        ? "-∞ dBFS"
+                        : $"{peakDbfs:F2} dBFS";
             }
             catch (Exception ex)
             {
