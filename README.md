@@ -1,6 +1,6 @@
 # DeadlockSoundRecorder
 
-Deadlock Sound Recorder is an application to record voice lines, music and many more sounds for Deadlock.
+Deadlock Sound Recorder is an application to record, edit and install custom soundpacks for Valves's game Deadlock.
 
 <img width="1005" height="589" alt="image" src="https://github.com/user-attachments/assets/8ff66d7d-8786-4441-8cb8-69244a487352" />
 
@@ -66,4 +66,7 @@ Deadlock Sound Recorder is an application to record voice lines, music and many 
 
 ## Disclaimer
 This project is not affiliated with Valve or Deadlock. Any suspensions or bans resulting from modifing the games audio files as well as corruption of game files is not accounted for
+
+## SEO keywords
+Deadlock Sound Recorder, Deadlock Audio Recorder, Deadlock Modding Tool, Deadlock Sound Modding, Deadlock Audio Mod, Deadlock Sound Editor, Deadlock Custom Sound Packs, Deadlock Voice Lines, Deadlock Sound Effects, Deadlock Music Replacement, Deadlock VPK Installer, Deadlock VPK Modding, Deadlock Sound Pack Creator, Deadlock Audio Editing, Deadlock Game Audio Files, Deadlock Custom Audio, Deadlock Voice Line Recorder, Deadlock Modding Software, Deadlock Sound Replacement, Deadlock Audio Tools.
 
