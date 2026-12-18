@@ -58,7 +58,8 @@ namespace DeadlockSoundRecorder.Models
                 }
 
                 Files = Directory
-                    .EnumerateFiles(FolderPath, "*wav", SearchOption.AllDirectories)
+                    .EnumerateFiles(FolderPath, "*", SearchOption.AllDirectories)
+                    .Where(file => string.Equals(Path.GetExtension(file), ".wav", System.StringComparison.OrdinalIgnoreCase))
                     .Select(file => file.Substring(FolderPath.Length)
                         .TrimStart(Path.DirectorySeparatorChar))
                     .Select(file => Path.ChangeExtension(file, null))
