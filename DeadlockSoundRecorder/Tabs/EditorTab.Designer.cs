@@ -43,6 +43,7 @@
             this.isLoopedSwitch = new DeadlockSoundRecorder.Controls.CustomSwitch();
             this.installButton = new DeadlockSoundRecorder.Controls.CustomButton();
             this.createPackButton = new DeadlockSoundRecorder.Controls.CustomButton();
+            this.importPackButton = new DeadlockSoundRecorder.Controls.CustomButton();
             this.packSelect = new DeadlockSoundRecorder.Controls.CustomComboBox();
             this.recordButton = new DeadlockSoundRecorder.Controls.CustomButton();
             this.customAudioPlayer = new DeadlockSoundRecorder.Controls.AudioPlayer();
@@ -233,12 +234,28 @@
             this.installButton.Location = new System.Drawing.Point(8, 45);
             this.installButton.Name = "installButton";
             this.installButton.Padding = new System.Windows.Forms.Padding(4);
-            this.installButton.Size = new System.Drawing.Size(282, 30);
+            this.installButton.Size = new System.Drawing.Size(138, 30);
             this.installButton.TabIndex = 35;
             this.installButton.Text = "Install VPK";
             this.installButton.UseVisualStyleBackColor = false;
             this.installButton.Click += new System.EventHandler(this.installButton_Click);
             // 
+            // importPackButton
+            //
+            this.importPackButton.BackColor = System.Drawing.Color.FromArgb(20, 20, 20);
+            this.importPackButton.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.importPackButton.FlatAppearance.BorderSize = 0;
+            this.importPackButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.importPackButton.ForeColor = System.Drawing.Color.White;
+            this.importPackButton.Location = new System.Drawing.Point(152, 45);
+            this.importPackButton.Name = "importPackButton";
+            this.importPackButton.Padding = new System.Windows.Forms.Padding(4);
+            this.importPackButton.Size = new System.Drawing.Size(138, 30);
+            this.importPackButton.TabIndex = 41;
+            this.importPackButton.Text = "Import Pack";
+            this.importPackButton.UseVisualStyleBackColor = false;
+            this.importPackButton.Click += new System.EventHandler(this.importPackButton_Click);
+            //
             // createPackButton
             // 
             this.createPackButton.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(20)))), ((int)(((byte)(20)))), ((int)(((byte)(20)))));
@@ -356,6 +373,7 @@
             this.Controls.Add(this.isLoopedSwitch);
             this.Controls.Add(this.installButton);
             this.Controls.Add(this.createPackButton);
+            this.Controls.Add(this.importPackButton);
             this.Controls.Add(this.packSelect);
             this.Controls.Add(this.recordButton);
             this.Controls.Add(this.customAudioPlayer);
@@ -383,6 +401,7 @@
         private Controls.CustomButton recordButton;
         private Controls.CustomComboBox packSelect;
         private Controls.CustomButton createPackButton;
+        private Controls.CustomButton importPackButton;
         private Controls.CustomButton installButton;
         private Controls.CustomSwitch isLoopedSwitch;
         private Controls.CustomButton deleteSelectedButton;
