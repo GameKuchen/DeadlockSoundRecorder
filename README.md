@@ -44,6 +44,26 @@ Deadlock Sound Recorder is an application to record, edit and install custom sou
 5. Install VPK
 6. (Patch your gameinfo.gi in the settings if you haven't done it already for example through a mod manager)
 
+## Import a previous soundpack
+
+1. Open the editor and select **Import Pack**.
+2. Select your old soundpack folder (for example `Reduced_CSDK_12/content/citadel_addons/Billy test`), not its internal `sounds` folder.
+3. Enter a new, unused soundpack name (for example `Thusels`).
+
+The importer copies all WAV replacements under `sounds/`, retaining their original relative asset paths. It also copies `sounds/encoding.txt` and migrates legacy absolute paths in `effects.json` where they match the recordings. The old pack is not overwritten; unrelated files or compiled VPKs are not imported. This is a profile copy, not a transfer between different hero asset names.
+
+The editor now lists both WAV and MP3 source audio. If the missing lines were already extracted, they will appear on the next launch. Otherwise use **Settings → Decompile sources** again. The original source format does not change the replacement WAV path.
+
+### Regression tests
+
+On Windows with the .NET 8 SDK, run:
+
+```powershell
+dotnet run --project tests/VoicePackSmokeTests.csproj -c Release
+```
+
+These tests exercise the real file browser and soundpack import services without requiring Deadlock or CSDK. They do not replace testing the WinForms editor, microphone recording, or VPK compilation in game.
+
 ## Troubleshooting
 
 ### Games audio files not showing or outdated

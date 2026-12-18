@@ -105,13 +105,14 @@ namespace DeadlockSoundRecorder
                     );
 
                     if (process.ExitCode != 0)
-                        dialog.AppendOutput("Process stopped with exit code: " + process.ExitCode);
-                    else
-                        dialog.AppendOutput("Process completed successfully.");
+                        throw new InvalidOperationException("Source extraction stopped with exit code: " + process.ExitCode);
+
+                    dialog.AppendOutput("Process completed successfully.");
                 }
                 catch (Exception ex)
                 {
                     dialog.AppendOutput("ERROR: " + ex.Message);
+                    throw;
                 } finally {
                     dialog.CancelRequested -= cancelHandler; 
                 }

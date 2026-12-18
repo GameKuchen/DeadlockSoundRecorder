@@ -24,6 +24,8 @@ namespace DeadlockSoundRecorder.Tabs
         private bool allowClose = false;
         private bool closingInProgress = false;
         private bool isUpdatingIsLoopedSwitch = false;
+        private bool isLoadingTrimRange;
+        private bool importingPack;
 
         private String SOURCES_PATH = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sources");
         private String SOUNDPACK_FOLDER_PATH => Path.Combine(ConfigManager.Instance.Config.CSDKFolderPath, "content", "citadel_addons");
@@ -74,7 +76,9 @@ namespace DeadlockSoundRecorder.Tabs
 
         private void CustomAudioPlayer_TrimSelectionChanged(object sender, EventArgs e)
         {
-            string currentFilePathWithExt = Path.ChangeExtension(currentFilePath, ".wav");
+            if (isLoadingTrimRange || importingPack || currentSoundpack == null || string.IsNullOrEmpty(currentFilePath) || string.IsNullOrEmpty(AudioEffectService.Instance.CurrentFilePath))
+                return;
+            string currentFilePathWithExt = currentFilePath + ".wav";
 
             AudioEffectsFileConfig existingAudioEffectsFileConfig = AudioEffectService.Instance.GetFileConfig(currentFilePathWithExt);
 
@@ -94,7 +98,7 @@ namespace DeadlockSoundRecorder.Tabs
             SoundpackFile soundpackFile = currentSoundpack.Files.FirstOrDefault(spf =>
                     string.Equals(spf.FilePath, filesTreeView.SelectedNode.FullPath, StringComparison.OrdinalIgnoreCase));
 
-            if(soundpackFile.IsLooped)
+            if(soundpackFile != null && soundpackFile.IsLooped)
             {
                 float duration = audioRecordingService.GetAudioDuration(
                         Path.Combine(currentSoundpack.FolderPath, soundpackFile.FilePath + ".wav"));
@@ -365,6 +369,13 @@ namespace DeadlockSoundRecorder.Tabs
                 gainSlider.Value
             );
 
+            packSelect.Enabled = false;
+            importPackButton.Enabled = false;
+            createPackButton.Enabled = false;
+            filesTreeView.Enabled = false;
+            chooseFileButton.Enabled = false;
+            deleteSelectedButton.Enabled = false;
+            installButton.Enabled = false;
             recordButton.Text = "Stop [F5]";
 
             recordButton.Click -= recordButton_Click;
@@ -401,6 +412,13 @@ namespace DeadlockSoundRecorder.Tabs
             }
             finally
             {
+                packSelect.Enabled = true;
+                importPackButton.Enabled = true;
+                createPackButton.Enabled = true;
+                filesTreeView.Enabled = currentSoundpack != null;
+                chooseFileButton.Enabled = true;
+                deleteSelectedButton.Enabled = File.Exists(Path.Combine(currentSoundpack.FolderPath, currentFilePath + ".wav"));
+                installButton.Enabled = true;
                 recordButton.Text = "Record [F5]";
                 recordButton.Enabled = true;
                 recordButton.Click += recordButton_Click;
@@ -409,17 +427,15 @@ namespace DeadlockSoundRecorder.Tabs
 
         private void PackSelect_SelectedValueChanged(object sender, EventArgs e)
         {
-            if (!string.IsNullOrEmpty(packSelect.SelectedValue.ToString()))
+            string selectedName = packSelect.SelectedValue as string;
+            currentSoundpack = soundpacks.FirstOrDefault(sp => sp.Name == selectedName);
+            filesTreeView.Enabled = currentSoundpack != null && !importingPack;
+            if (currentSoundpack == null)
             {
-                filesTreeView.Enabled = true;
-            } else
-            {
-                filesTreeView.Enabled = false;
+                recordButton.Enabled = false;
+                chooseFileButton.Enabled = false;
+                return;
             }
-
-            string soundpackPath = Path.Combine(SOUNDPACK_FOLDER_PATH, packSelect.SelectedValue.ToString());
-
-            currentSoundpack = soundpacks.FirstOrDefault(sp => sp.Name == packSelect.SelectedValue.ToString());
 
             currentSoundpack.LoadEncoding();
             currentSoundpack.LoadSoundpackFiles();
@@ -427,6 +443,8 @@ namespace DeadlockSoundRecorder.Tabs
             AudioEffectService.Instance.LoadSoundpack(currentSoundpack);
 
             UpdateNodeColors();
+            if (filesTreeView.SelectedNode != null && !importingPack)
+                filesTreeView_AfterSelect(this, new TreeViewEventArgs(filesTreeView.SelectedNode));
         }
 
         private void createPackButton_Click(object sender, EventArgs e)
@@ -452,6 +470,64 @@ namespace DeadlockSoundRecorder.Tabs
                 soundpackNames.Add(input);
 
                 packSelect.SelectedItem = input;
+            }
+        }
+
+        private async void importPackButton_Click(object sender, EventArgs e)
+        {
+            if (audioRecordingService.IsRecording || importingPack)
+            {
+                MessageBox.Show("Finish recording before importing a profile.");
+                return;
+            }
+
+            using (var dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "Select the old soundpack folder (e.g. Billy test), containing the sounds folder.";
+                dialog.ShowNewFolderButton = false;
+                string baseFolder = SOUNDPACK_FOLDER_PATH;
+                if (Directory.Exists(baseFolder))
+                    dialog.SelectedPath = baseFolder;
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                string source = dialog.SelectedPath;
+                string name = PromptDialog.Show("Import soundpack", "Name of the new profile:", Path.GetFileName(source) + " imported");
+                if (name == null)
+                    return;
+
+                importingPack = true;
+                importPackButton.Enabled = false;
+                createPackButton.Enabled = false;
+                recordButton.Enabled = false;
+                chooseFileButton.Enabled = false;
+                deleteSelectedButton.Enabled = false;
+                installButton.Enabled = false;
+                filesTreeView.Enabled = false;
+                packSelect.Enabled = false;
+                try
+                {
+                    Soundpack imported = await Task.Run(() => soundpackService.ImportSoundpack(baseFolder, source, name));
+                    soundpacks.Add(imported);
+                    soundpackNames.Add(imported.Name);
+                    packSelect.SelectedItem = imported.Name;
+                    MessageBox.Show($"Imported {imported.Files.Count} WAV recordings into {imported.Name}. The original profile has not been changed.", "Import complete");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    importingPack = false;
+                    importPackButton.Enabled = true;
+                    createPackButton.Enabled = true;
+                    installButton.Enabled = currentSoundpack != null;
+                    packSelect.Enabled = true;
+                    filesTreeView.Enabled = currentSoundpack != null;
+                    if (filesTreeView.SelectedNode != null)
+                        filesTreeView_AfterSelect(this, new TreeViewEventArgs(filesTreeView.SelectedNode));
+                }
             }
         }
 
@@ -491,7 +567,7 @@ namespace DeadlockSoundRecorder.Tabs
                 relativePath = Path.ChangeExtension(relativePath, null);
 
                 node.ForeColor = currentSoundpack.Files.Any(soundpackFile =>
-                    string.Equals(Path.ChangeExtension(soundpackFile.FilePath, null), relativePath, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(soundpackFile.FilePath, relativePath, StringComparison.OrdinalIgnoreCase))
                         ? AppColors.Primary
                         : filesTreeView.ForeColor;
 
@@ -592,7 +668,7 @@ namespace DeadlockSoundRecorder.Tabs
                     AddDirectoryNode(node.Nodes, directory);
                 }
 
-                foreach (string file in fileBrowserService.GetFiles(path, "*.mp3"))
+                foreach (string file in fileBrowserService.GetAudioFiles(path))
                 {
                     AddFileNode(node.Nodes, file);
                 }
@@ -627,8 +703,8 @@ namespace DeadlockSoundRecorder.Tabs
                     }
                 }
 
-                // Add MP3 files directly inside the root directory.
-                foreach (string file in fileBrowserService.GetFiles(SOURCES_PATH, "*.mp3"))
+                // Add supported audio files directly inside the root directory.
+                foreach (string file in fileBrowserService.GetAudioFiles(SOURCES_PATH))
                 {
                     AddFileNode(filesTreeView.Nodes, file);
                 }
@@ -654,7 +730,9 @@ namespace DeadlockSoundRecorder.Tabs
             originalAudioPlayer.AudioFilePath = null;
             currentEffect = null;
 
+            isUpdatingIsLoopedSwitch = true;
             isLoopedSwitch.Checked = false;
+            isUpdatingIsLoopedSwitch = false;
 
             recordButton.Enabled = false;
             deleteSelectedButton.Enabled = false;
@@ -667,10 +745,10 @@ namespace DeadlockSoundRecorder.Tabs
 
             AudioEffectService.Instance.CurrentFilePath = null;
 
-            if (selectedNode != null && selectedNode.Nodes.Count == 0)
+            if (currentSoundpack != null && selectedNode != null && selectedNode.Tag is string sourceFile && File.Exists(sourceFile))
             {
                 currentFilePath = selectedNode.FullPath;
-                string filePath = Path.GetFullPath(Path.Combine(SOURCES_PATH, $"{selectedNode.FullPath}.mp3"));
+                string filePath = Path.GetFullPath(sourceFile);
 
                 if (!File.Exists(filePath))
                 {
@@ -703,9 +781,17 @@ namespace DeadlockSoundRecorder.Tabs
 
                     AudioEffectsFileConfig fileConfig = AudioEffectService.Instance.GetCurrentFileConfig();
 
-                    if(fileConfig != null && (fileConfig.TrimStart.Milliseconds > 0 || fileConfig.TrimEnd.Milliseconds > 0))
+                    if(fileConfig != null && (fileConfig.TrimStart > TimeSpan.Zero || fileConfig.TrimEnd > TimeSpan.Zero))
                     {
-                        customAudioPlayer.SetTrimRange(fileConfig.TrimStart, fileConfig.TrimEnd);
+                        isLoadingTrimRange = true;
+                        try
+                        {
+                            TimeSpan end = fileConfig.TrimEnd == TimeSpan.Zero
+                                ? TimeSpan.FromSeconds(audioRecordingService.GetAudioDuration(customFilePath))
+                                : fileConfig.TrimEnd;
+                            customAudioPlayer.SetTrimRange(fileConfig.TrimStart, end);
+                        }
+                        finally { isLoadingTrimRange = false; }
                     }
 
                     isUpdatingIsLoopedSwitch = true;
@@ -1003,7 +1089,7 @@ namespace DeadlockSoundRecorder.Tabs
 
             string targetFilePath = Path.Combine(
                 currentSoundpack.FolderPath,
-                Path.ChangeExtension(currentFilePath, ".wav")
+                currentFilePath + ".wav"
             );
 
             customAudioPlayer.StopAndDisposePlayback();

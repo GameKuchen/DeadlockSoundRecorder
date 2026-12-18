@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <Compile Include="../DeadlockSoundRecorder/Helpers/KV3Parser.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Helpers/PathHelper.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Models/AppConfig.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Models/AudioEffectConfig.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Models/Soundpack.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Models/SoundpackFile.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Managers/ConfigManager.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Services/FileBrowserService.cs" />
+    <Compile Include="../DeadlockSoundRecorder/Services/SoundpackService.cs" />
+  </ItemGroup>
+</Project>
